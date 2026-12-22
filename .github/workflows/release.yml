@@ -1,0 +1,98 @@
+name: Build and publish Linux releases
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release version (e.g. v0.1.0)'
+        required: true
+        default: v0.1.0
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Linux ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and test on Debian 12
+        env:
+          VLESS_ARCH: ${{ matrix.arch }}
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src debian:bookworm-slim \
+            bash -ec 'apt-get update && apt-get install -y --no-install-recommends \
+              g++ make binutils pkg-config libssl-dev libnghttp2-dev zlib1g-dev libzstd-dev ca-certificates openssl && \
+              make -j2 test && bash scripts/build-release.sh "$1"' _ "$VLESS_ARCH"
+      - name: Package cross-platform source
+        if: matrix.arch == 'x64'
+        run: bash scripts/build-release.sh source
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vless-linux-${{ matrix.arch }}
+          path: |
+            dist/vless-linux-${{ matrix.arch }}.tar.gz
+            dist/vless-linux-${{ matrix.arch }}.tar.gz.sha256
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: matrix.arch == 'x64'
+        with:
+          name: vless-source
+          path: |
+            dist/vless-source.tar.gz
+            dist/vless-source.tar.gz.sha256
+          if-no-files-found: error
+
+  publish:
+    name: Publish release assets
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            tag="$GITHUB_REF_NAME"
+          elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            tag="$INPUT_TAG"
+          else
+            tag=v0.1.0
+          fi
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][a-zA-Z0-9.-]+)?$ ]]; then
+            echo "Invalid release version: $tag" >&2
+            exit 1
+          fi
+          (cd dist && sha256sum -c ./*.sha256)
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists. Use a new version tag to publish another release."
+            exit 0
+          fi
+          gh release create "$tag" dist/*.tar.gz dist/*.sha256 \
+            --target "$GITHUB_SHA" --title "VLESS C++ $tag" --generate-notes
