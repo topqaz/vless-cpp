@@ -56,7 +56,39 @@ bash scripts/build-release.sh all
 
 GitHub Actions 使用 ARM64 和 x64 原生运行器，在 Debian 12 容器中构建并测试两种架构的程序。构建成功后自动将压缩包与 SHA256 校验文件发布到 [GitHub Releases](https://github.com/topqaz/vless-cpp/releases)。首次推送发布 `v0.1.0`，后续可推送新的版本标签（例如 `v0.1.1`）或手动运行工作流发布。也可以将 `vless-source.tar.gz` 放到服务器上，通过部署脚本在本机安装编译依赖并构建。
 
-### 一键部署
+### 远程服务器一键部署
+
+在其他 Linux 服务器上复制并执行以下完整命令。命令自动识别 ARM64 / x64，下载最新 Release 发布包，校验 SHA256 并运行交互式部署脚本，无需先克隆仓库。
+
+```bash
+bash -c '
+set -euo pipefail
+case "$(uname -m)" in
+  aarch64|arm64) arch=arm64 ;;
+  x86_64|amd64) arch=x64 ;;
+  *) echo "不支持的架构: $(uname -m)" >&2; exit 1 ;;
+esac
+work=$(mktemp -d)
+trap "rm -rf -- \"\$work\"" EXIT
+cd "$work"
+package="vless-linux-$arch"
+base="https://github.com/topqaz/vless-cpp/releases/latest/download"
+curl -fsSL --retry 3 -O "$base/$package.tar.gz"
+curl -fsSL --retry 3 -O "$base/$package.tar.gz.sha256"
+sha256sum -c "$package.tar.gz.sha256"
+tar -xzf "$package.tar.gz"
+cd "$package"
+if [[ $EUID -eq 0 ]]; then
+  bash deploy.sh
+else
+  sudo bash deploy.sh
+fi
+'
+```
+
+服务器需要安装 `curl`、`tar` 和 `sha256sum`，并使用 systemd。执行后根据中文提示配置服务端或客户端、端口、UUID、gRPC serviceName 和 TLS 证书。已有证书请填写服务器上的绝对路径。
+
+### 本地发布包部署
 
 在 Debian / Ubuntu 等使用 systemd 的 Linux 服务器上，解压对应架构的发布包或源码包，然后执行：
 
