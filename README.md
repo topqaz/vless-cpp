@@ -41,7 +41,7 @@ Makefile 支持 Conda 环境内的 nghttp2 开发库，也可以通过 `NGHTTP2_
 
 ## ARM64 / x64 发布与一键部署
 
-支持 64 位 Linux ARM64（`aarch64`）及 x64（`x86_64` / `amd64`）。发布程序静态链接 C++ 运行库、OpenSSL 及其压缩依赖，`lib/libnghttp2.so.14` 随包提供。程序仍依赖系统 glibc。本机 ARM64 发布包最低需要 glibc 2.38（例如 Debian 13 或 Ubuntu 24.04）。在其他系统上可用源码重新构建适配本机 glibc 的程序。
+支持 64 位 Linux ARM64（`aarch64`）及 x64（`x86_64` / `amd64`）。发布程序静态链接 C++ 运行库、OpenSSL 及其压缩依赖，`lib/libnghttp2.so.14` 随包提供。程序仍依赖系统 glibc。GitHub Release 使用 Debian 12 构建，最低需要 glibc 2.36（例如 Debian 12 或 Ubuntu 24.04）。在其他系统上可用源码重新构建适配本机 glibc 的程序。
 
 ### 构建发布包
 
